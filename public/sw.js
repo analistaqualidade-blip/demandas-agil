@@ -1,4 +1,4 @@
-const CACHE_NAME = 'demandas-iep-v3';
+const CACHE_NAME = 'demandas-iep-v4';
 
 const PRECACHE_ASSETS = [
   './',

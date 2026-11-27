@@ -28,7 +28,6 @@ import {
   exportarCSV,
   exportarBackupJSON,
   lerArquivoBackupJSON,
-  converterDadosRTDBParaLista,
   prepararEImprimirPDF,
 } from './export.js';
 
@@ -875,40 +874,6 @@ function registrarEventos() {
     fecharModal('modal-firebase');
     await reconectarBanco();
     mostrarToast('Operando em Modo Local.');
-  });
-
-  document.getElementById('btn-importar-rtdb')?.addEventListener('click', async () => {
-    const projectId =
-      document.getElementById('fb-projectId')?.value.trim() || 'demandas-agil';
-    const url = `https://${encodeURIComponent(projectId)}-default-rtdb.firebaseio.com/demandas.json`;
-    try {
-      const resp = await fetch(url);
-      if (resp.status === 401 || resp.status === 403) {
-        mostrarToast(
-          'Realtime Database bloqueado por regras. Exporte o JSON no Console e use Relatórios > Importar Backup.',
-          'info'
-        );
-        return;
-      }
-      if (!resp.ok) {
-        throw new Error(`HTTP ${resp.status}`);
-      }
-      const dados = await resp.json();
-      const lista = converterDadosRTDBParaLista(dados);
-      if (lista.length === 0) {
-        mostrarToast('Nenhuma demanda encontrada no Realtime Database.', 'info');
-        return;
-      }
-      const qtd = await importarDemandasEmLote(lista);
-      fecharModal('modal-firebase');
-      mostrarToast(`${qtd} demanda(s) migrada(s) do Realtime Database!`);
-    } catch (erro) {
-      console.warn('Falha ao migrar do Realtime Database:', erro);
-      mostrarToast(
-        'Não foi possível acessar o Realtime DB direto. Exporte o JSON lá e use Relatórios > Importar Backup.',
-        'erro'
-      );
-    }
   });
 
   // Dropdown Exportar / Relatórios
