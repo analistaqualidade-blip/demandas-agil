@@ -6,12 +6,12 @@ export const STORAGE_CONFIG_KEY = 'iep_firebase_config_v1';
  * cole aqui os valores obtidos em: Console do Firebase > Configurações do Projeto > Seus apps (Web).
  */
 export const DEFAULT_FIREBASE_CONFIG = {
-  apiKey: '',
-  authDomain: '',
+  apiKey: 'AIzaSyDJZBj-PDuztiGnE7cop397mGAKVf7ka4Q',
+  authDomain: 'demandas-agil.firebaseapp.com',
   projectId: 'demandas-agil',
-  storageBucket: '',
-  messagingSenderId: '',
-  appId: '',
+  storageBucket: 'demandas-agil.firebasestorage.app',
+  messagingSenderId: '105355527468',
+  appId: '1:105355527468:web:78dc1a4da83f4424e6d889',
 };
 
 const CAMPOS_CONFIG = [
