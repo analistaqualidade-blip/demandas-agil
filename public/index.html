@@ -1,0 +1,647 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Controle de Demandas - Padrão IEP</title>
+  <meta name="description" content="Gestão ágil de solicitações e demandas com sincronização em nuvem (Cloud Firestore) e suporte offline." />
+
+  <!-- PWA -->
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <meta name="theme-color" content="#047857" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Demandas IEP" />
+  <link rel="icon" href="./icons/icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+
+  <!-- Tema inicial sem flicker -->
+  <script>
+    (function () {
+      try {
+        const salvo = localStorage.getItem('iep_tema');
+        const prefereEscuro = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        if (salvo === 'dark' || (!salvo && prefereEscuro)) {
+          document.documentElement.classList.add('dark');
+        }
+      } catch (e) {}
+    })();
+  </script>
+
+  <!-- Tailwind CSS v3 + Configuração -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+
+  <!-- Fonte Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body class="bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 antialiased min-h-screen flex flex-col transition-colors">
+
+  <!-- Cabeçalho Principal (Padrão Verde IEP) -->
+  <header class="no-print bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 sticky top-0 z-30 shadow-sm">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+        <!-- Marca e Status -->
+        <div class="flex items-center justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <div class="w-11 h-11 rounded-xl bg-emerald-700 text-white flex items-center justify-center shadow-sm shrink-0">
+              <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
+              </svg>
+            </div>
+            <div>
+              <h1 class="text-lg sm:text-xl font-bold text-slate-900 dark:text-white tracking-tight">Controle de Demandas</h1>
+              <div class="flex flex-wrap items-center gap-2 mt-0.5">
+                <p class="text-xs text-emerald-700 dark:text-emerald-400 font-semibold">Padrão IEP • Gestão Ágil</p>
+                <button
+                  type="button"
+                  id="status-conexao"
+                  title="Clique para configurar ou verificar conexão com Cloud Firestore"
+                  class="inline-flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 cursor-pointer hover:opacity-90 transition-opacity"
+                >
+                  <span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>
+                  Conectando...
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Ações do Cabeçalho -->
+        <div class="flex flex-wrap items-center gap-2">
+          <!-- Botão Link Compartilhável de Solicitação -->
+          <button
+            type="button"
+            id="btn-link-solicitacao"
+            title="Gerar e copiar link para solicitações da equipe"
+            class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border border-emerald-200 dark:border-emerald-800 bg-white dark:bg-slate-800 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/60 transition-colors cursor-pointer"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
+            </svg>
+            <span>Link Solicitação</span>
+          </button>
+
+          <!-- Botão Baixar / Instalar App (PWA) -->
+          <button
+            type="button"
+            id="btn-instalar-pwa"
+            class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-200 hover:bg-emerald-100 dark:hover:bg-emerald-900/70 transition-colors cursor-pointer"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+            </svg>
+            <span id="texto-btn-instalar">Instalar App</span>
+          </button>
+
+          <!-- Menu Exportar / Backup -->
+          <div class="relative">
+            <button
+              type="button"
+              id="btn-menu-exportar"
+              aria-haspopup="true"
+              aria-expanded="false"
+              class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-slate-500 dark:text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+              </svg>
+              Relatórios
+              <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+              </svg>
+            </button>
+
+            <div
+              id="dropdown-exportar"
+              class="hidden absolute right-0 mt-2 w-56 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-lg py-1.5 z-40"
+            >
+              <button type="button" id="btn-exportar-csv" class="w-full text-left px-4 py-2.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-2.5 cursor-pointer">
+                <span>📊</span> Exportar Planilha (CSV / Excel)
+              </button>
+              <button type="button" id="btn-imprimir-pdf" class="w-full text-left px-4 py-2.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-2.5 cursor-pointer">
+                <span>🖨️</span> Imprimir / Salvar PDF
+              </button>
+              <div class="my-1 border-t border-slate-100 dark:border-slate-800"></div>
+              <button type="button" id="btn-exportar-json" class="w-full text-left px-4 py-2.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-2.5 cursor-pointer">
+                <span>💾</span> Baixar Backup (JSON)
+              </button>
+              <button type="button" id="btn-importar-json" class="w-full text-left px-4 py-2.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-2.5 cursor-pointer">
+                <span>📥</span> Importar Backup (JSON)
+              </button>
+            </div>
+          </div>
+
+          <!-- Configurar Firebase -->
+          <button
+            type="button"
+            id="btn-config-firebase"
+            title="Configurar Cloud Firestore"
+            class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-amber-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4m0 5c0 2.21-3.582 4-8 4s-8-1.79-8-4" />
+            </svg>
+            <span class="hidden sm:inline">Firebase</span>
+          </button>
+
+          <!-- Tema Escuro / Claro -->
+          <button
+            type="button"
+            id="btn-tema"
+            title="Alternar tema claro/escuro"
+            aria-label="Alternar tema claro/escuro"
+            class="p-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+          >
+            <svg id="icone-sol" xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 hidden dark:block" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />
+            </svg>
+            <svg id="icone-lua" xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 block dark:hidden" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
+            </svg>
+          </button>
+
+          <!-- Botão Acrescentar Demanda -->
+          <button
+            type="button"
+            id="btn-nova-demanda"
+            class="hidden sm:inline-flex items-center justify-center gap-2 bg-emerald-700 hover:bg-emerald-800 active:bg-emerald-900 text-white font-semibold px-4 py-2 rounded-xl shadow-sm transition-all cursor-pointer text-xs sm:text-sm"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+            </svg>
+            Acrescentar Demanda
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Banner Contextual do Firebase (Configuração ou Permissão) -->
+  <div id="banner-firebase" class="no-print hidden max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 pt-4">
+    <div class="bg-amber-50 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-800 rounded-2xl p-4 text-sm text-amber-900 dark:text-amber-100 shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+      <div class="space-y-1">
+        <p id="banner-firebase-titulo" class="font-bold flex items-center gap-1.5 text-amber-800 dark:text-amber-200">
+          <span>⚠️</span> Modo Local ativo — conecte ao Cloud Firestore para sincronizar em equipe
+        </p>
+        <p id="banner-firebase-texto" class="text-xs text-amber-800 dark:text-amber-200/90 leading-relaxed">
+          Seus registros estão salvos com segurança no navegador. Clique em <strong>Configurar Firebase</strong> e cole a configuração do seu projeto para sincronizar na nuvem em tempo real.
+        </p>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <button type="button" id="btn-banner-configurar" class="px-3.5 py-2 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold rounded-xl transition-colors cursor-pointer">
+          Configurar Firebase
+        </button>
+        <button type="button" id="btn-banner-reconectar" class="hidden px-3.5 py-2 bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold rounded-xl transition-colors cursor-pointer">
+          Reconectar
+        </button>
+        <button type="button" id="btn-banner-fechar" title="Ocultar aviso" class="p-2 text-amber-700 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/60 rounded-lg cursor-pointer">
+          ✕
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Conteúdo Principal -->
+  <main class="no-print flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-5 pb-24 sm:pb-8">
+
+    <!-- Indicadores (KPIs) -->
+    <section class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
+      <button type="button" data-kpi-filtro="todos" class="text-left bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm hover:border-emerald-400 transition-all cursor-pointer">
+        <div class="flex items-center justify-between">
+          <p class="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Total</p>
+          <span id="percentual-concluido" class="text-[11px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/70 px-2 py-0.5 rounded-full">0%</span>
+        </div>
+        <div class="mt-1.5 flex items-baseline justify-between">
+          <span id="contador-total" class="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white">0</span>
+          <span class="text-[11px] text-slate-400">Geral</span>
+        </div>
+        <div class="mt-2.5 h-1.5 w-full bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+          <div id="barra-progresso" class="h-full bg-emerald-600 rounded-full transition-all duration-300" style="width: 0%"></div>
+        </div>
+      </button>
+
+      <button type="button" data-kpi-filtro="A solicitar" class="text-left bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm hover:border-rose-400 transition-all cursor-pointer">
+        <p class="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">A solicitar</p>
+        <div class="mt-2 flex items-baseline justify-between">
+          <span id="contador-solicitar" class="text-2xl sm:text-3xl font-bold text-rose-600 dark:text-rose-400">0</span>
+          <span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span>
+        </div>
+      </button>
+
+      <button type="button" data-kpi-filtro="Aguardando retorno" class="text-left bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm hover:border-amber-400 transition-all cursor-pointer">
+        <p class="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Aguardando</p>
+        <div class="mt-2 flex items-baseline justify-between">
+          <span id="contador-aguardando" class="text-2xl sm:text-3xl font-bold text-amber-600 dark:text-amber-400">0</span>
+          <span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
+        </div>
+      </button>
+
+      <button type="button" data-kpi-filtro="Concluído" class="text-left bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm hover:border-emerald-400 transition-all cursor-pointer">
+        <p class="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Concluído</p>
+        <div class="mt-2 flex items-baseline justify-between">
+          <span id="contador-concluido" class="text-2xl sm:text-3xl font-bold text-emerald-600 dark:text-emerald-400">0</span>
+          <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+        </div>
+      </button>
+
+      <button type="button" id="kpi-atrasadas" class="col-span-2 sm:col-span-1 text-left bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm hover:border-rose-500 transition-all cursor-pointer">
+        <p class="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Atrasadas</p>
+        <div class="mt-2 flex items-baseline justify-between">
+          <span id="contador-atrasadas" class="text-2xl sm:text-3xl font-bold text-rose-700 dark:text-rose-400">0</span>
+          <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-rose-50 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300">Prazo</span>
+        </div>
+      </button>
+    </section>
+
+    <!-- Barra de Filtros, Busca, Ordenação e Visão -->
+    <section class="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
+      <div class="flex flex-col lg:flex-row gap-3 items-stretch lg:items-center justify-between">
+        <!-- Chips de Status + Atrasadas -->
+        <div class="flex flex-wrap items-center gap-1.5" id="grupo-filtros">
+          <button type="button" data-filtro="todos" class="btn-filtro px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer bg-emerald-700 text-white shadow-sm">
+            Todos
+          </button>
+          <button type="button" data-filtro="A solicitar" class="btn-filtro px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700">
+            A solicitar
+          </button>
+          <button type="button" data-filtro="Aguardando retorno" class="btn-filtro px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700">
+            Aguardando retorno
+          </button>
+          <button type="button" data-filtro="Concluído" class="btn-filtro px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700">
+            Concluído
+          </button>
+          <button type="button" id="btn-filtro-atrasadas" class="px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 hover:bg-rose-100 dark:hover:bg-rose-900/60">
+            ⏰ Só atrasadas
+          </button>
+        </div>
+
+        <!-- Alternador Cards | Kanban -->
+        <div class="inline-flex self-start lg:self-auto bg-slate-100 dark:bg-slate-800 p-1 rounded-xl border border-slate-200 dark:border-slate-700">
+          <button type="button" id="btn-view-cards" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer bg-white dark:bg-slate-700 text-emerald-700 dark:text-emerald-300 shadow-sm">
+            Cards
+          </button>
+          <button type="button" id="btn-view-kanban" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white">
+            Kanban
+          </button>
+        </div>
+      </div>
+
+      <!-- Segunda linha: Busca, Setor, Prioridade e Ordenação -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+        <div class="relative sm:col-span-2 lg:col-span-1">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+          </svg>
+          <input
+            type="text"
+            id="campo-busca"
+            placeholder="Buscar (atalho /)..."
+            class="w-full pl-9 pr-8 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:bg-white dark:focus:bg-slate-900 transition-all"
+          />
+          <button type="button" id="btn-limpar-busca" title="Limpar busca" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-xs cursor-pointer">
+            ✕
+          </button>
+        </div>
+
+        <select id="filtro-setor" aria-label="Filtrar por setor" class="px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600">
+          <option value="todos">Todos os setores/responsáveis</option>
+        </select>
+
+        <select id="filtro-prioridade" aria-label="Filtrar por prioridade" class="px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600">
+          <option value="todas">Todas as prioridades</option>
+          <option value="Urgente">🔥 Urgente</option>
+          <option value="Alta">▲ Alta</option>
+          <option value="Média">● Média</option>
+          <option value="Baixa">▼ Baixa</option>
+        </select>
+
+        <select id="ordenacao" aria-label="Ordenar demandas" class="px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600">
+          <option value="recentes">Ordenar: Mais recentes</option>
+          <option value="prazo">Ordenar: Prazo mais próximo</option>
+          <option value="prioridade">Ordenar: Maior prioridade</option>
+          <option value="titulo">Ordenar: Título (A–Z)</option>
+        </select>
+      </div>
+    </section>
+
+    <!-- Lista em Cards -->
+    <section id="lista-demandas" class="grid grid-cols-1 md:grid-cols-2 gap-4"></section>
+
+    <!-- Quadro Kanban -->
+    <section id="quadro-kanban" class="hidden grid grid-cols-1 lg:grid-cols-3 gap-4 items-start"></section>
+
+    <!-- Estado Vazio -->
+    <section id="estado-vazio" class="hidden bg-white dark:bg-slate-900 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 p-10 text-center">
+      <div class="w-14 h-14 rounded-2xl bg-emerald-50 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 flex items-center justify-center mx-auto mb-4">
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-7 h-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+        </svg>
+      </div>
+      <h3 class="text-base font-bold text-slate-800 dark:text-slate-100">Nenhuma demanda encontrada</h3>
+      <p class="text-sm text-slate-500 dark:text-slate-400 mt-1 max-w-md mx-auto">Clique em "Acrescentar Demanda" para registrar uma nova solicitação ou limpe os filtros aplicados.</p>
+      <div class="mt-5 flex flex-wrap items-center justify-center gap-2">
+        <button type="button" id="btn-vazio-nova" class="inline-flex items-center gap-2 bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-semibold px-4 py-2 rounded-xl transition-colors cursor-pointer">
+          + Acrescentar Demanda
+        </button>
+        <button type="button" id="btn-vazio-limpar" class="inline-flex items-center gap-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-sm font-semibold px-4 py-2 rounded-xl transition-colors cursor-pointer">
+          Limpar Filtros
+        </button>
+      </div>
+    </section>
+  </main>
+
+  <!-- Botão Flutuante Mobile (FAB) -->
+  <button
+    type="button"
+    id="fab-nova-demanda"
+    aria-label="Acrescentar Demanda"
+    class="no-print sm:hidden fixed bottom-5 right-5 z-30 w-14 h-14 rounded-2xl bg-emerald-700 hover:bg-emerald-800 active:scale-95 text-white shadow-lg flex items-center justify-center transition-all cursor-pointer"
+  >
+    <svg xmlns="http://www.w3.org/2000/svg" class="w-7 h-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+      <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+    </svg>
+  </button>
+
+  <!-- Área Oculta Exclusiva para Impressão / PDF -->
+  <section id="area-impressao" aria-hidden="true"></section>
+
+  <!-- Modal: Acrescentar / Editar Demanda -->
+  <div id="modal-demanda" class="no-print hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl max-w-lg w-full shadow-xl border border-slate-200 dark:border-slate-700 overflow-hidden my-auto">
+      <div class="px-6 py-4 bg-emerald-800 text-white flex items-center justify-between">
+        <h2 id="modal-titulo" class="text-base font-bold">Nova Demanda</h2>
+        <button type="button" data-close-modal="modal-demanda" class="text-emerald-100 hover:text-white p-1 rounded-lg transition-colors cursor-pointer">✕</button>
+      </div>
+
+      <form id="form-demanda" class="p-6 space-y-4">
+        <input type="hidden" id="demanda-id" />
+
+        <div>
+          <label for="demanda-titulo" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1.5">Título da Demanda *</label>
+          <input type="text" id="demanda-titulo" required maxlength="200" placeholder="Ex: Solicitar orçamento de equipamentos" class="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:bg-white dark:focus:bg-slate-900" />
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label for="demanda-status" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1.5">Status *</label>
+            <select id="demanda-status" class="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-emerald-600">
+              <option value="A solicitar">🔴 A solicitar</option>
+              <option value="Aguardando retorno">🟡 Aguardando retorno</option>
+              <option value="Concluído">🟢 Concluído</option>
+            </select>
+          </div>
+
+          <div>
+            <label for="demanda-prioridade" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1.5">Prioridade *</label>
+            <select id="demanda-prioridade" class="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-emerald-600">
+              <option value="Baixa">▼ Baixa</option>
+              <option value="Média" selected>● Média</option>
+              <option value="Alta">▲ Alta</option>
+              <option value="Urgente">🔥 Urgente</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label for="demanda-data-solicitacao" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1.5">Data Solicitação</label>
+            <input type="date" id="demanda-data-solicitacao" class="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600" />
+          </div>
+
+          <div>
+            <label for="demanda-prazo" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1.5">Prazo / Previsão</label>
+            <input type="date" id="demanda-prazo" class="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label for="demanda-solicitante" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1.5">Solicitante (Nome)</label>
+            <input type="text" id="demanda-solicitante" maxlength="120" placeholder="Ex: Maria Silva" class="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:bg-white dark:focus:bg-slate-900" />
+          </div>
+
+          <div>
+            <label for="demanda-responsavel" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1.5">Setor / Responsável</label>
+            <input type="text" id="demanda-responsavel" list="lista-setores" maxlength="120" placeholder="Ex: Compras, TI, Coordenação..." class="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:bg-white dark:focus:bg-slate-900" />
+            <datalist id="lista-setores"></datalist>
+          </div>
+        </div>
+
+        <div>
+          <label for="demanda-descricao" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1.5">Detalhes / Observações</label>
+          <textarea id="demanda-descricao" rows="3" maxlength="2000" placeholder="Descreva informações adicionais, protocolos ou contatos..." class="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:bg-white dark:focus:bg-slate-900 resize-none"></textarea>
+        </div>
+
+        <div class="pt-2 flex items-center justify-end gap-2.5 border-t border-slate-100 dark:border-slate-800">
+          <button type="button" data-close-modal="modal-demanda" class="px-4 py-2.5 text-sm font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-colors cursor-pointer">
+            Cancelar
+          </button>
+          <button type="submit" class="px-5 py-2.5 text-sm font-semibold bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl shadow-sm transition-colors cursor-pointer">
+            Salvar Demanda
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Histórico / Andamentos -->
+  <div id="modal-historico" class="no-print hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl max-w-xl w-full shadow-xl border border-slate-200 dark:border-slate-700 overflow-hidden my-auto flex flex-col max-h-[90vh]">
+      <div class="px-6 py-4 bg-emerald-800 text-white flex items-center justify-between shrink-0">
+        <div class="min-w-0 pr-3">
+          <p class="text-[11px] uppercase tracking-wider text-emerald-200 font-semibold">Histórico de Andamentos</p>
+          <h2 id="historico-titulo-demanda" class="text-base font-bold truncate">Demanda</h2>
+        </div>
+        <button type="button" data-close-modal="modal-historico" class="text-emerald-100 hover:text-white p-1 rounded-lg transition-colors cursor-pointer">✕</button>
+      </div>
+
+      <div id="historico-lista" class="p-5 space-y-2.5 overflow-y-auto flex-1"></div>
+
+      <form id="form-andamento" class="p-4 sm:p-5 bg-slate-50 dark:bg-slate-800/50 border-t border-slate-200 dark:border-slate-800 space-y-3 shrink-0">
+        <input type="hidden" id="historico-demanda-id" />
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <input type="text" id="andamento-autor" maxlength="60" placeholder="Seu nome / setor" class="px-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600" />
+          <input type="text" id="andamento-texto" required maxlength="600" placeholder="Descreva o andamento ou retorno recebido..." class="sm:col-span-2 px-3 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600" />
+        </div>
+        <div class="flex justify-end">
+          <button type="submit" class="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white text-xs sm:text-sm font-semibold rounded-xl transition-colors cursor-pointer">
+            Registrar Andamento
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Confirmação de Exclusão -->
+  <div id="modal-excluir" class="no-print hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl max-w-sm w-full p-6 shadow-xl border border-slate-200 dark:border-slate-700 text-center space-y-4">
+      <div class="w-12 h-12 rounded-full bg-rose-100 dark:bg-rose-950/70 text-rose-600 dark:text-rose-400 flex items-center justify-center mx-auto">
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+        </svg>
+      </div>
+      <div>
+        <h3 class="text-base font-bold text-slate-900 dark:text-white">Excluir Demanda?</h3>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Esta ação removerá permanentemente o registro selecionado.</p>
+      </div>
+      <div class="flex items-center justify-center gap-2.5 pt-2">
+        <button type="button" data-close-modal="modal-excluir" class="flex-1 px-4 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-xl transition-colors cursor-pointer">
+          Cancelar
+        </button>
+        <button type="button" id="btn-confirmar-exclusao" class="flex-1 px-4 py-2 text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-xl transition-colors cursor-pointer">
+          Sim, Excluir
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Configurar Cloud Firestore -->
+  <div id="modal-firebase" class="no-print hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl max-w-xl w-full shadow-xl border border-slate-200 dark:border-slate-700 overflow-hidden my-auto">
+      <div class="px-6 py-4 bg-emerald-800 text-white flex items-center justify-between">
+        <h2 class="text-base font-bold">Configurar Cloud Firestore (Firebase)</h2>
+        <button type="button" data-close-modal="modal-firebase" class="text-emerald-100 hover:text-white p-1 rounded-lg cursor-pointer">✕</button>
+      </div>
+
+      <form id="form-firebase" class="p-6 space-y-4">
+        <div class="bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 rounded-xl p-3.5 text-xs text-emerald-900 dark:text-emerald-200 space-y-1">
+          <p class="font-bold">Como conectar ao seu banco Cloud Firestore:</p>
+          <p>1. No <strong>Console do Firebase</strong>, ative o <strong>Firestore Database</strong>.</p>
+          <p>2. Em <strong>Configurações do Projeto &gt; Seus apps (Web)</strong>, copie o bloco <code class="font-mono">firebaseConfig</code> e cole abaixo.</p>
+          <p>3. Publique as regras do arquivo <code class="font-mono">firestore.rules</code> na aba <strong>Regras</strong> do Firestore.</p>
+        </div>
+
+        <div>
+          <label for="fb-snippet" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1">Colar firebaseConfig (opcional — preenche automático)</label>
+          <textarea id="fb-snippet" rows="3" placeholder='Cole aqui o bloco const firebaseConfig = { apiKey: "...", projectId: "..." } ou JSON' class="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-mono focus:outline-none focus:ring-2 focus:ring-emerald-600"></textarea>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="fb-apiKey" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">apiKey *</label>
+            <input type="text" id="fb-apiKey" placeholder="AIzaSy..." class="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-mono focus:outline-none focus:ring-2 focus:ring-emerald-600" />
+          </div>
+          <div>
+            <label for="fb-projectId" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">projectId *</label>
+            <input type="text" id="fb-projectId" placeholder="demandas-agil" class="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-mono focus:outline-none focus:ring-2 focus:ring-emerald-600" />
+          </div>
+          <div>
+            <label for="fb-authDomain" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">authDomain</label>
+            <input type="text" id="fb-authDomain" placeholder="demandas-agil.firebaseapp.com" class="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-mono focus:outline-none focus:ring-2 focus:ring-emerald-600" />
+          </div>
+          <div>
+            <label for="fb-appId" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">appId</label>
+            <input type="text" id="fb-appId" placeholder="1:123456:web:abcdef" class="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-mono focus:outline-none focus:ring-2 focus:ring-emerald-600" />
+          </div>
+        </div>
+
+        <div class="pt-2 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 dark:border-slate-800">
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" id="btn-fb-modo-local" class="px-3.5 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-xl cursor-pointer">
+              Usar Modo Local
+            </button>
+            <button type="button" id="btn-importar-rtdb" class="px-3 py-2 text-xs font-semibold text-amber-800 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 hover:bg-amber-100 dark:hover:bg-amber-900/60 rounded-xl cursor-pointer">
+              Migrar do Realtime DB antigo
+            </button>
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button" data-close-modal="modal-firebase" class="px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl cursor-pointer">
+              Fechar
+            </button>
+            <button type="submit" class="px-4 py-2 text-xs font-semibold bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl shadow-sm cursor-pointer">
+              Salvar e Conectar
+            </button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Link Compartilhável de Solicitações -->
+  <div id="modal-link-solicitacao" class="no-print hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl max-w-lg w-full shadow-xl border border-slate-200 dark:border-slate-700 overflow-hidden">
+      <div class="px-6 py-4 bg-emerald-800 text-white flex items-center justify-between">
+        <h2 class="text-base font-bold">Link Compartilhável para Solicitações</h2>
+        <button type="button" data-close-modal="modal-link-solicitacao" class="text-emerald-100 hover:text-white p-1 rounded-lg cursor-pointer">✕</button>
+      </div>
+
+      <div class="p-6 space-y-4 text-xs sm:text-sm text-slate-600 dark:text-slate-300">
+        <p>
+          Envie este link para as pessoas da sua organização solicitarem alterações no sistema. Cada envio cria automaticamente um card com data de criação, nome, setor, descrição e status <strong>A solicitar</strong>.
+        </p>
+
+        <div class="space-y-2">
+          <label for="input-link-solicitacao" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider">Link do formulário</label>
+          <div class="flex gap-2">
+            <input
+              type="text"
+              id="input-link-solicitacao"
+              readonly
+              class="flex-1 px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-mono text-slate-700 dark:text-slate-200 focus:outline-none"
+            />
+            <button type="button" id="btn-copiar-link-solicitacao" class="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold rounded-xl transition-colors cursor-pointer shrink-0">
+              Copiar Link
+            </button>
+          </div>
+        </div>
+
+        <div id="aviso-link-local" class="hidden rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 p-3 text-xs text-amber-800 dark:text-amber-200 leading-relaxed">
+          ⚠️ <strong>Atenção:</strong> você está acessando localmente (<code class="font-mono">localhost</code>) ou sem Firebase conectado. Para colegas em outros computadores/celulares enviarem solicitações, conecte o <strong>Cloud Firestore</strong> e publique a pasta <code class="font-mono">public/</code> (ex.: Firebase Hosting ou GitHub Pages).
+        </div>
+
+        <div class="pt-2 flex items-center justify-between gap-2 border-t border-slate-100 dark:border-slate-800">
+          <a id="link-abrir-formulario" href="./solicitar.html" target="_blank" rel="noopener" class="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300 hover:underline">
+            Abrir formulário em nova aba ↗
+          </a>
+          <button type="button" data-close-modal="modal-link-solicitacao" class="px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl cursor-pointer">
+            Fechar
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Ajuda de Instalação PWA -->
+  <div id="modal-instalar-pwa" class="no-print hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full shadow-xl border border-slate-200 dark:border-slate-700 overflow-hidden">
+      <div class="px-6 py-4 bg-emerald-800 text-white flex items-center justify-between">
+        <h2 class="text-base font-bold">Baixar / Instalar Aplicativo (PWA)</h2>
+        <button type="button" data-close-modal="modal-instalar-pwa" class="text-emerald-100 hover:text-white p-1 rounded-lg cursor-pointer">✕</button>
+      </div>
+      <div id="conteudo-instalar-pwa" class="p-6 space-y-4 text-xs sm:text-sm text-slate-600 dark:text-slate-300"></div>
+      <div class="px-6 py-3 bg-slate-50 dark:bg-slate-800/50 border-t border-slate-100 dark:border-slate-800 flex justify-end">
+        <button type="button" data-close-modal="modal-instalar-pwa" class="px-4 py-2 text-xs font-semibold bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl cursor-pointer">
+          Entendi
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Input oculto para importação JSON -->
+  <input type="file" id="input-importar-json" accept="application/json,.json" class="hidden" />
+
+  <!-- Toast de Notificação -->
+  <div id="toast-notificacao" role="status" aria-live="polite" class="no-print fixed bottom-20 sm:bottom-5 right-5 z-50 bg-slate-900 dark:bg-slate-800 text-white px-4 py-3 rounded-xl shadow-lg border border-slate-700 flex items-center gap-2.5 text-sm font-medium transition-all duration-300 translate-y-20 opacity-0 pointer-events-none">
+    <span id="toast-dot" class="w-2 h-2 rounded-full bg-emerald-400"></span>
+    <span id="toast-texto"></span>
+  </div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>

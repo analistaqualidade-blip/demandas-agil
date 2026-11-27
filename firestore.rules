@@ -1,0 +1,167 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// This security rules file assumes the following data structures:
+//
+// Collection: demandas
+// Document ID: {demandaId} (auto-generated or client-assigned ID)
+// Fields:
+//   - titulo: string (required, 1..200 chars) - Título da demanda
+//   - status: string (required, enum: 'A solicitar' | 'Aguardando retorno' | 'Concluído')
+//   - prioridade: string (required, enum: 'Baixa' | 'Média' | 'Alta' | 'Urgente')
+//   - responsavel: string (optional, 0..120 chars) - Responsável pela demanda
+//   - solicitante: string (optional, 0..120 chars) - Nome do colaborador que enviou a solicitação
+//   - origem: string (optional, enum: 'painel' | 'formulario') - Origem da solicitação
+//   - dataSolicitacao: string (optional, 0..20 chars) - Data da solicitação
+//   - prazo: string (optional, 0..20 chars) - Prazo previsto
+//   - descricao: string (optional, 0..2000 chars) - Descrição detalhada
+//   - historico: list (optional, max 100 items) - Histórico de movimentações
+//   - criadoEm: string (optional, 0..30 chars) - Data/hora formatada de criação
+//   - criadoEmMs: number (required on create, >= 0, immutable on update when present)
+//   - atualizadoEmMs: number (required, >= 0) - Timestamp em ms da última atualização
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Verifica se o usuário está autenticado via Firebase Auth.
+    // (Pronta para uso caso a autenticação seja ativada no futuro.)
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Valida que o documento resultante contém apenas os campos permitidos.
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    // Valida que o documento resultante contém todos os campos obrigatórios.
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    // Valida string obrigatória com limites mínimo e máximo de caracteres.
+    function validStringLength(field, minLen, maxLen) {
+      return request.resource.data[field] is string &&
+        request.resource.data[field].size() >= minLen &&
+        request.resource.data[field].size() <= maxLen;
+    }
+
+    // Valida string opcional (quando presente, deve ser string dentro do limite).
+    function isValidOptionalString(field, minLen, maxLen) {
+      return !(field in request.resource.data) ||
+        (request.resource.data[field] is string &&
+         request.resource.data[field].size() >= minLen &&
+         request.resource.data[field].size() <= maxLen);
+    }
+
+    // Valida lista opcional com limite máximo de itens.
+    function isValidOptionalList(field, maxSize) {
+      return !(field in request.resource.data) ||
+        (request.resource.data[field] is list &&
+         request.resource.data[field].size() <= maxSize);
+    }
+
+    // Valida número obrigatório não negativo (int ou float, rejeita NaN).
+    function isValidNonNegativeNumber(field) {
+      return request.resource.data[field] is number &&
+        request.resource.data[field] >= 0;
+    }
+
+    // Valida número opcional não negativo (quando presente).
+    function isValidOptionalNonNegativeNumber(field) {
+      return !(field in request.resource.data) ||
+        (request.resource.data[field] is number &&
+         request.resource.data[field] >= 0);
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidDemanda(data) {
+      return hasOnlyAllowedFields([
+               'titulo',
+               'status',
+               'prioridade',
+               'responsavel',
+               'solicitante',
+               'origem',
+               'dataSolicitacao',
+               'prazo',
+               'descricao',
+               'historico',
+               'criadoEm',
+               'criadoEmMs',
+               'atualizadoEmMs'
+             ]) &&
+             hasRequiredFields(['titulo', 'status', 'prioridade', 'atualizadoEmMs']) &&
+             validStringLength('titulo', 1, 200) &&
+             data.status is string &&
+             data.status in ['A solicitar', 'Aguardando retorno', 'Concluído'] &&
+             data.prioridade is string &&
+             data.prioridade in ['Baixa', 'Média', 'Alta', 'Urgente'] &&
+             isValidOptionalString('responsavel', 0, 120) &&
+             isValidOptionalString('solicitante', 0, 120) &&
+             (!('origem' in data) || (data.origem is string && data.origem in ['painel', 'formulario'])) &&
+             isValidOptionalString('dataSolicitacao', 0, 20) &&
+             isValidOptionalString('prazo', 0, 20) &&
+             isValidOptionalString('descricao', 0, 2000) &&
+             isValidOptionalList('historico', 100) &&
+             isValidOptionalString('criadoEm', 0, 30) &&
+             isValidOptionalNonNegativeNumber('criadoEmMs') &&
+             isValidNonNegativeNumber('atualizadoEmMs');
+    }
+
+    // ===============================================================
+    // Default Deny (Nega qualquer outro caminho/coleção/subcoleção)
+    // ===============================================================
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ===============================================================
+    // Coleção: /demandas/{demandaId}
+    // ===============================================================
+    //
+    // AVISO DE ACESSO (Uso Interno por Link):
+    // Esta coleção permite acesso direto sem login conforme escolha explícita
+    // para uso interno via link, protegido por validação estrita de schema.
+    //
+    // COMO ATIVAR FIREBASE AUTHENTICATION NO FUTURO:
+    // 1. Ative um provedor no Firebase Authentication (ex.: E-mail/Senha, Google ou Anônimo).
+    // 2. Exija `isAuthenticated()` (que verifica `request.auth != null`) nas regras abaixo:
+    //      allow read: if isAuthenticated();
+    //      allow create: if isAuthenticated() && isValidDemanda(request.resource.data) && ...;
+    //      allow update: if isAuthenticated() && isValidDemanda(request.resource.data) && ...;
+    //      allow delete: if isAuthenticated();
+    //    (Opcionalmente, restrinja também por domínio de e-mail ou custom claim de equipe.)
+    //
+    match /demandas/{demandaId} {
+      allow read: if true;
+
+      allow create: if isValidDemanda(request.resource.data) &&
+                       hasRequiredFields(['criadoEmMs']);
+
+      // No Firestore, request.resource.data já contém o documento resultante após
+      // updates parciais (como status, atualizadoEmMs e arrayUnion em historico).
+      // Se criadoEmMs já existir no documento, impede sua alteração ou remoção;
+      // documentos antigos sem criadoEmMs ainda podem ser atualizados normalmente.
+      allow update: if isValidDemanda(request.resource.data) &&
+                       (!('criadoEmMs' in resource.data) ||
+                        ('criadoEmMs' in request.resource.data &&
+                         request.resource.data.criadoEmMs == resource.data.criadoEmMs));
+
+      allow delete: if true;
+    }
+  }
+}
