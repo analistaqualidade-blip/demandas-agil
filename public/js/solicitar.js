@@ -78,8 +78,14 @@ form?.addEventListener('submit', async (e) => {
   } catch (erro) {
     console.error('Erro ao enviar solicitação:', erro);
     if (erroBox) {
-      erroBox.textContent =
-        'Não foi possível enviar sua solicitação para o servidor. Verifique a conexão e tente novamente.';
+      if (erro?.code === 'permission-denied') {
+        erroBox.textContent =
+          'Permissão negada pelo Firebase (permission-denied). O administrador precisa publicar a versão atualizada do arquivo firestore.rules no Console do Firebase.';
+      } else {
+        const codigo = erro?.code ? ` (${erro.code})` : '';
+        erroBox.textContent =
+          `Não foi possível enviar sua solicitação para o servidor${codigo}. Verifique a conexão e tente novamente.`;
+      }
       erroBox.classList.remove('hidden');
     }
   } finally {
